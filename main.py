@@ -1,10 +1,46 @@
 
+import unicodedata
+
 from rich.console import Console
 from rich.text import Text
+
+from core.config import Config
 from agents.planner import PlannerAgent
 from core.generation_engine import GenerationEngine
 
+
 console = Console()
+
+
+def normalize_input(value):
+
+    value = unicodedata.normalize("NFKC", value)
+
+    value = "".join(
+        char for char in value
+        if unicodedata.category(char) != "Cf"
+    )
+
+    return value.strip().casefold()
+
+
+def confirm_generation():
+
+    while True:
+
+        answer = normalize_input(
+            input("Generate these files? (y/yes/n/no): ")
+        )
+
+        if answer in {"y", "yes"}:
+            return True
+
+        if answer in {"n", "no", ""}:
+            return False
+
+        console.print(
+            "[yellow]Please enter y, yes, n or no.[/]"
+        )
 
 
 def main():
@@ -13,8 +49,12 @@ def main():
     engine = GenerationEngine()
 
     console.print(
-        "AI Coding Agent v0.3.0 — Code Generation",
+        f"AI Coding Agent v{Config.VERSION}",
         style="bold cyan"
+    )
+
+    console.print(
+        f"Model: {Config.MODEL}"
     )
 
     while True:
@@ -25,7 +65,9 @@ def main():
                 "\n[bold green]Coding task (or exit): [/]"
             ).strip()
 
-            if task.lower() in {"exit", "quit"}:
+            if normalize_input(task) in {
+                "exit", "quit"
+            }:
                 break
 
             if not task:
@@ -35,44 +77,16 @@ def main():
                 "Creating project plan..."
             ):
 
-                plan = planner.create_plan(
-                    task
-                    + "\nPlan only Python .py files, "
-                    "including tests; at most 12 files. "
-                    "List dependencies as package names "
-                    "or exact == versions. "
-                    "Do not list requirements.txt or "
-                    "manifest.json; the engine creates those."
-                )
+                plan = planner.create_plan(task)
 
             console.print(
                 Text(plan.model_dump_json(indent=2))
             )
 
-            while True:
-
-                confirmation = console.input(
-                    "\n[bold yellow]"
-                    "Generate these files? (y/yes/n/no): "
-                    "[/]"
-                ).strip().lower()
-
-                if confirmation in {"y", "yes"}:
-                    approved = True
-                    break
-
-                if confirmation in {"n", "no", ""}:
-                    approved = False
-                    break
+            if not confirm_generation():
 
                 console.print(
-                    "[yellow]Please enter y, yes, n or no.[/]"
-                )
-
-            if not approved:
-
-                console.print(
-                    "[yellow]Code generation cancelled.[/]"
+                    "[yellow]Generation cancelled.[/]"
                 )
 
                 continue
@@ -85,22 +99,32 @@ def main():
 
             console.print(
                 Text(
-                    f"\nProject saved: {workspace}\n"
-                    "Syntax checked successfully.\n"
-                    "Not executed or functionally tested.",
+                    f"\nProject saved: {workspace}",
                     style="green"
                 )
             )
 
-        except (KeyboardInterrupt, EOFError):
-
-            console.print("\nExiting AI Coding Agent.")
-            break
-
-        except Exception as exc:
+            console.print(
+                "[green]Syntax validation passed.[/]"
+            )
 
             console.print(
-                Text(f"Error: {exc}", style="red")
+                "[yellow]Not executed or "
+                "functionally tested.[/]"
+            )
+
+        except (KeyboardInterrupt, EOFError):
+
+            console.print("\nExiting agent.")
+            break
+
+        except Exception as error:
+
+            console.print(
+                Text(
+                    f"Error: {error}",
+                    style="red"
+                )
             )
 
 
